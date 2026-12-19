@@ -71,6 +71,18 @@ function validatePng(data: Buffer): void {
       if (width !== EXPECTED_WIDTH || height !== EXPECTED_HEIGHT) {
         fail(`IHDR dimensions must be ${EXPECTED_WIDTH}x${EXPECTED_HEIGHT}, got ${width}x${height}`);
       }
+      const bitDepth = data[dataStart + 8];
+      const colorType = data[dataStart + 9];
+      const compression = data[dataStart + 10];
+      const filterMethod = data[dataStart + 11];
+      const interlace = data[dataStart + 12];
+      if (bitDepth !== 8) fail(`IHDR bit depth must be 8, got ${bitDepth}`);
+      if (colorType !== 2 && colorType !== 3 && colorType !== 6) {
+        fail(`IHDR color type must be 2, 3 or 6, got ${colorType}`);
+      }
+      if (compression !== 0) fail(`IHDR compression must be 0, got ${compression}`);
+      if (filterMethod !== 0) fail(`IHDR filter method must be 0, got ${filterMethod}`);
+      if (interlace !== 0) fail(`IHDR interlace must be 0 (non-interlaced), got ${interlace}`);
     }
 
     offset = crcEnd;
@@ -104,10 +116,15 @@ function main(): void {
   chmodSync(outPath, 0o644);
 
   const written = readFileSync(outPath);
+  validatePng(written);
   if (written.length !== data.length || !written.equals(data)) {
     fail("read-back mismatch: output bytes differ from assets/entry.png");
   }
-  const mode = statSync(outPath).mode & 0o777;
+  const outStat = statSync(outPath);
+  if (outStat.size !== data.length) {
+    fail(`output size must be ${data.length} bytes, got ${outStat.size}`);
+  }
+  const mode = outStat.mode & 0o777;
   if (mode !== 0o644) fail(`output mode must be 0644, got 0${mode.toString(8)}`);
 
   console.log(`wrote ${outPath} (${data.length} bytes, ${EXPECTED_WIDTH}x${EXPECTED_HEIGHT})`);
